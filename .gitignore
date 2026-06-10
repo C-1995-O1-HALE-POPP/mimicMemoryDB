@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+.deps/
+.agents/
+.codex/
+build/
+dist/
+*.egg-info/
+.env
+.env.*
+logs/
+
+# Credentialed/private generated artifacts.
+data/
+*.duckdb
+*.duckdb.wal
+*.db
+*.sqlite
+*.parquet
+*.csv
+*.csv.gz

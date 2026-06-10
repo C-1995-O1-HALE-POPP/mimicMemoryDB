@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mimic-memorydb"
+version = "0.1.0"
+description = "LongMedBench-style memory database builder for MIMIC-III and MIMIC-IV."
+requires-python = ">=3.10"
+dependencies = [
+  "duckdb>=1.0.0",
+]
+
+[project.optional-dependencies]
+fast = [
+  "polars>=1.0",
+  "tqdm>=4",
+]
+test = [
+  "pytest>=7",
+]
+
+[project.scripts]
+mimic-memory = "mimic_memory.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
