@@ -7,7 +7,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from mimic_memory.build import BuildConfig, build_dataset
+import mimic_memory.build as build_module
+from mimic_memory.build import BuildConfig, _insert_rows_fast, build_dataset
 from mimic_memory.llm import LLMConfig
 from mimic_memory.specs import DATASET_MIMIC_III, DATASET_MIMIC_IV
 from mimic_memory.trajectory import TrajectoryConfig, load_trajectory
@@ -28,6 +29,23 @@ def write_gz_csv(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) 
         writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def test_insert_rows_fast_requires_polars(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(build_module, "pl", None)
+    db_path = tmp_path / "insert_requires_polars.duckdb"
+    conn = duckdb.connect(str(db_path))
+    try:
+        conn.execute("CREATE TABLE demo (dataset TEXT, row_id TEXT, value TEXT)")
+        with pytest.raises(RuntimeError, match="Polars is required"):
+            _insert_rows_fast(
+                conn,
+                "demo",
+                ("dataset", "row_id", "value"),
+                [("mimic-iv", "1", "alpha")],
+            )
+    finally:
+        conn.close()
 
 
 def make_mimic_iv(root: Path) -> None:

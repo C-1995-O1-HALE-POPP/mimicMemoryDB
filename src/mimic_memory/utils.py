@@ -9,7 +9,7 @@ import warnings
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-try:  # Optional acceleration path. The pure csv reader remains the fallback.
+try:  # Polars backs fast CSV reads and required DuckDB batch inserts.
     import polars as pl
 except Exception:  # pragma: no cover - depends on local optional dependency.
     deps_path = Path(__file__).resolve().parents[2] / ".deps" / "polars"
@@ -21,7 +21,6 @@ except Exception:  # pragma: no cover - depends on local optional dependency.
             pl = None
     else:
         pl = None
-
 
 Json = dict[str, Any]
 

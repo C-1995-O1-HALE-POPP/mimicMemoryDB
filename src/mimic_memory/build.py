@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import sys
 import time
 from contextlib import suppress
@@ -109,24 +108,19 @@ def _insert_rows_fast(
     table: str,
     columns: tuple[str, ...],
     rows: list[tuple[Any, ...]],
-    fallback_sql: str,
 ) -> None:
-    if pl is not None:
-        frame_name = f"__batch_{table}_{id(rows):x}".replace(".", "_")
-        try:
-            frame = pl.DataFrame(rows, schema=list(columns), orient="row", infer_schema_length=None)
-            conn.register(frame_name, frame)
-            conn.execute(f"INSERT INTO {table} ({', '.join(columns)}) SELECT * FROM {frame_name}")
-            return
-        except Exception as exc:
-            # Keep the builder usable without DuckDB's optional Polars/Arrow path.
-            if os.environ.get("MIMIC_MEMORY_DEBUG_INSERTS"):
-                print(f"[build] fast insert fallback: table={table}, rows={len(rows)}, error={type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
-            pass
-        finally:
-            with suppress(Exception):
-                conn.unregister(frame_name)
-    conn.executemany(fallback_sql, rows)
+    if pl is None:
+        raise RuntimeError(
+            "Polars is required for batch inserts. Install the project dependencies or run `pip install polars>=1.0`."
+        )
+    frame_name = f"__batch_{table}_{id(rows):x}".replace(".", "_")
+    frame = pl.DataFrame(rows, schema=list(columns), orient="row", infer_schema_length=None)
+    try:
+        conn.register(frame_name, frame)
+        conn.execute(f"INSERT INTO {table} ({', '.join(columns)}) SELECT * FROM {frame_name}")
+    finally:
+        with suppress(Exception):
+            conn.unregister(frame_name)
 
 
 class BatchWriter:
@@ -136,9 +130,6 @@ class BatchWriter:
         self.columns = columns
         self.batch_size = batch_size
         self.rows: list[tuple[Any, ...]] = []
-        placeholders = ", ".join(["?"] * len(columns))
-        names = ", ".join(columns)
-        self.sql = f"INSERT INTO {table} ({names}) VALUES ({placeholders})"
         self.count = 0
 
     def add(self, row: tuple[Any, ...]) -> None:
@@ -149,7 +140,7 @@ class BatchWriter:
     def flush(self) -> None:
         if not self.rows:
             return
-        _insert_rows_fast(self.conn, self.table, self.columns, self.rows, self.sql)
+        _insert_rows_fast(self.conn, self.table, self.columns, self.rows)
         self.count += len(self.rows)
         self.rows = []
 
@@ -247,7 +238,6 @@ class ParentLookupContext:
         self.conn.execute(f"CREATE TEMP TABLE {child_table} (row_idx INTEGER, {key_columns})")
         try:
             insert_columns = ("row_idx", *(f"k{i}" for i in range(key_count)))
-            placeholders = ", ".join(["?"] * len(insert_columns))
             rows_to_insert = [
                 (idx, *tuple(row.get(field.lower(), "") for field in spec.parent_key_fields))
                 for idx, row in enumerate(rows)
@@ -257,7 +247,6 @@ class ParentLookupContext:
                 child_table,
                 insert_columns,
                 rows_to_insert,
-                f"INSERT INTO {child_table} ({', '.join(insert_columns)}) VALUES ({placeholders})",
             )
             join_clause = " AND ".join(f"c.k{i} = p.k{i}" for i in range(key_count))
             parent_fields = ", ".join(f"p.{field}" for field in PARENT_PROPAGATED_FIELDS)
